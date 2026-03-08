@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Shooter con Imágenes - Reclamar Premio</title>
+    <style>
+        body {
+            margin: 0;
+            background: #121212;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            color: white;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            border: 3px solid #333;
+            background: radial-gradient(circle, #2a1a2e 0%, #000 100%);
+            box-shadow: 0 0 30px rgba(255, 100, 200, 0.1);
+            cursor: crosshair;
+        }
+        #ui { margin-bottom: 10px; font-size: 24px; font-weight: bold; }
+        .mensaje-victoria {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            padding: 50px;
+            border: 3px solid #ff69b4;
+            text-align: center;
+            display: none;
+            border-radius: 20px;
+            z-index: 10;
+        }
+        h1 { color: #ff69b4; text-shadow: 0 0 10px #ff69b4; }
+        button { 
+            padding: 15px 30px; 
+            font-size: 20px; 
+            cursor: pointer; 
+            background: #ff69b4; 
+            border: none; 
+            border-radius: 10px; 
+            margin-top: 15px; 
+            color: white; 
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        button:hover { transform: scale(1.1); background: #ff1493; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">Puntaje: <span id="score">0</span> / 500</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="victoryScreen" class="mensaje-victoria">
+        <h1>¡LO LOGRASTE!</h1>
+        <p>Has demostrado ser la mejor.</p>
+        <button onclick="window.location.href='premio.html'">RECLAMAR TU PREMIO</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreElement = document.getElementById("score");
+    const victoryScreen = document.getElementById("victoryScreen");
+
+    canvas.width = 800;
+    canvas.height = 600;
+
+    let score = 0;
+    let gameRunning = true;
+
+    // --- CARGAR IMÁGENES ---
+    const playerImg = new Image();
+    playerImg.src = "gwn.png"; 
+
+    const rockImg = new Image();
+    rockImg.src = "spider.png"; 
+
+    const heartImg = new Image();
+    heartImg.src = "roca.png"; 
+
+    const player = {
+        x: canvas.width / 2,
+        y: canvas.height - 120,
+        w: 100,
+        h: 100
+    };
+
+    const heartConfig = { w: 25, h: 25, speed: 10 };
+    let bullets = [];
+    let rocks = [];
+
+    class Rock {
+        constructor() {
+            // Rocas más grandes (de 50 a 80)
+            this.w = 80;
+            this.h = 80;
+            this.x = Math.random() * (canvas.width - this.w);
+            this.y = Math.random() * -600; // Aparecen más arriba para que tarden en entrar
+            // Velocidad más lenta (0.5 a 1.2)
+            this.speed = Math.random() * 0.7 + 0.5; 
+            this.radius = 35; // Radio de colisión mayor por el tamaño
+        }
+        update() {
+            this.y += this.speed;
+            
+            // Si la roca toca el suelo (fondo del canvas), desaparece y reaparece arriba
+            if (this.y > canvas.height) {
+                this.reset();
+            }
+        }
+        reset() {
+            this.y = -100;
+            this.x = Math.random() * (canvas.width - this.w);
+        }
+        draw() {
+            if (rockImg.complete) {
+                ctx.drawImage(rockImg, this.x, this.y, this.w, this.h);
+            }
+        }
+    }
+
+    // Menos rocas en pantalla (bajado de 8 a 4)
+    for(let i=0; i<4; i++) rocks.push(new Rock());
+
+    window.addEventListener("mousemove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        player.x = (e.clientX - rect.left) - player.w / 2;
+    });
+
+    window.addEventListener("mousedown", () => {
+        if(gameRunning) {
+            bullets.push({ 
+                x: (player.x + player.w / 2) - heartConfig.w / 2, 
+                y: player.y, 
+                speed: heartConfig.speed 
+            });
+        }
+    });
+
+    function update() {
+        if(!gameRunning) return;
+
+        bullets.forEach((b, index) => {
+            b.y -= b.speed;
+            if(b.y < -heartConfig.h) bullets.splice(index, 1);
+        });
+
+        rocks.forEach((rock) => {
+            rock.update();
+            bullets.forEach((bullet, bIndex) => {
+                const rockCenterX = rock.x + rock.w / 2;
+                const rockCenterY = rock.y + rock.h / 2;
+                const heartCenterX = bullet.x + heartConfig.w / 2;
+                const heartCenterY = bullet.y + heartConfig.h / 2;
+                
+                const dist = Math.hypot(heartCenterX - rockCenterX, heartCenterY - rockCenterY);
+                
+                // Colisión ajustada al nuevo tamaño
+                if (dist < rock.radius + 15) {
+                    score += 20;
+                    scoreElement.innerText = score;
+                    bullets.splice(bIndex, 1);
+                    rock.reset(); // Reutilizamos la función de reset
+                }
+            });
+        });
+
+        if(score >= 500) {
+            gameRunning = false;
+            victoryScreen.style.display = "block";
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (playerImg.complete) {
+            ctx.drawImage(playerImg, player.x, player.y, player.w, player.h);
+        }
+
+        bullets.forEach(b => {
+            if (heartImg.complete) {
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = "#ff69b4";
+                ctx.drawImage(heartImg, b.x, b.y, heartConfig.w, heartConfig.h);
+                ctx.shadowBlur = 0;
+            }
+        });
+
+        rocks.forEach(r => r.draw());
+
+        requestAnimationFrame(() => {
+            update();
+            draw();
+        });
+    }
+
+    draw();
+</script>
+</body>
+</html>
